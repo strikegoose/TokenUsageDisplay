@@ -16,6 +16,7 @@ macOS 状态栏小工具：把 Kimi / DeepSeek / 火山方舟 / 智谱 / 阿里�
 - **DeepSeek**：账户余额监控；可手动填 API Key，也能自动从 Claude Code 的配置里识别
 - **火山方舟 ARK**：账户余额；支持手动 AK/SK，也能自动复用 arkcli SSO 登录的 STS 临时凭证（临期自动续签）
 - **智谱 GLM Coding Plan**：自动复用 ZCode 的本地登录态，查询周额度 / 滚动窗口配额用量，无需手动填 Key
+- **智谱迷你鹅（第二账号）**：迷你鹅专属 GLM 新账号的用量卡片——经本机 SSH 别名让迷你鹅自查官方配额接口，只回传用量 JSON，key 不出迷你鹅；不提供官网控制台链接（避免误开成迈步鹅网页登录的账号）
 - **阿里云**：账户余额监控；手动填 RAM 子账号 AccessKey（建议 AliyunBSSReadOnlyAccess 只读权限），调用费用中心 QueryAccountBalance
 - **Cursor**：订阅额度监控；自动复用 Cursor 编辑器的本地登录态（零配置），Auto / API 双池用量 + 计费周期重置时间，团队版显示美元用量
 - **迷你鹅状态**：通过本机 SSH 别名只读采集 CPU、内存/Swap、磁盘、网络与中央健康检查；内存按 Activity Monitor 口径（App + Wired + Compressed），`top` 的含缓存值仅在详情参考；CPU/内存/网络按成功采样显示活动监视器风格趋势曲线，不在迷你鹅安装服务

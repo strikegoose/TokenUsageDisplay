@@ -15,7 +15,7 @@ enum ServiceType: String, Codable, CaseIterable, Sendable {
         case .deepseek: return "DeepSeek"
         case .ark:      return "ARK"
         case .zhipu:    return "智谱"
-        case .zhipuMini:return "智谱·迷你鹅"
+        case .zhipuMini:return "智谱迷你鹅"
         case .aliyun:   return "阿里云"
         case .cursor:   return "Cursor"
         }
