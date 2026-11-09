@@ -116,7 +116,11 @@ actor ServiceManager {
                     do {
                         // API key from file storage, Keychain kept as legacy fallback.
                         // Only DeepSeek needs one; Kimi (OAuth) and ARK (arkcli) manage their own auth.
-                        let apiKey = self.resolveAPIKey(for: config)
+                        // .zhipuMini carries no local key at all — its provider queries
+                        // minigoose over SSH and the key stays there.
+                        let apiKey = config.serviceType == .zhipuMini
+                            ? ""
+                            : self.resolveAPIKey(for: config)
                         if config.serviceType == .deepseek && apiKey.isEmpty {
                             throw ServiceError.notConfigured
                         }
@@ -195,7 +199,9 @@ actor ServiceManager {
         guard let config = configurations.first(where: { $0.id == configId }) else { return }
         let provider = makeProvider(for: config)
         do {
-            let apiKey = resolveAPIKey(for: config)
+            let apiKey = config.serviceType == .zhipuMini
+                ? ""
+                : resolveAPIKey(for: config)
             if config.serviceType == .deepseek && apiKey.isEmpty {
                 throw ServiceError.notConfigured
             }

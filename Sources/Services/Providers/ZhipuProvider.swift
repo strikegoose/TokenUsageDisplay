@@ -28,9 +28,11 @@ import TokenUsageCore
 struct ZhipuProvider: ServiceProvider, Sendable {
     let config: ServiceConfiguration
 
-    /// Read-only script run on minigoose via the existing SSH alias. It sources
-    /// the local credentials vault there (GLM_ANTHROPIC_AUTH_TOKEN) and returns
-    /// only the quota JSON — no key ever crosses the SSH boundary.
+    /// Read-only script run on minigoose via the existing SSH alias. It reads
+    /// the one GLM variable from the local credentials vault there
+    /// (GLM_ANTHROPIC_AUTH_TOKEN) and returns only the quota JSON — no key
+    /// ever crosses the SSH boundary. Reads just the one variable (not the
+    /// whole vault) to keep the exported surface minimal.
     static let remoteQuotaScript = """
     #!/bin/zsh
     set -u
@@ -39,15 +41,13 @@ struct ZhipuProvider: ServiceProvider, Sendable {
       echo "minigoose GLM vault missing" >&2
       exit 2
     fi
-    set -a
-    . "$VAULT"
-    set +a
-    if [ -z "${GLM_ANTHROPIC_AUTH_TOKEN:-}" ]; then
+    GLM_TOKEN=$(grep '^GLM_ANTHROPIC_AUTH_TOKEN=' "$VAULT" | head -1 | cut -d= -f2-)
+    if [ -z "$GLM_TOKEN" ]; then
       echo "minigoose GLM key missing in vault" >&2
       exit 3
     fi
     curl -sS --connect-timeout 10 --max-time 20 \
-      -H "Authorization: $GLM_ANTHROPIC_AUTH_TOKEN" \
+      -H "Authorization: $GLM_TOKEN" \
       "https://open.bigmodel.cn/api/monitor/usage/quota/limit"
     """
 
