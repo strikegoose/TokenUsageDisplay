@@ -196,6 +196,8 @@ struct ServiceFormView: View {
                          akHint: "Access Key (AK 开头)")
         case .zhipu:
             zhipuAuthView
+        case .zhipuMini:
+            zhipuMiniAuthView
         case .aliyun:
             akskAuthView(label: "阿里云 AccessKey ID / Secret",
                          subtitle: "(用于查询费用中心账户余额)",
@@ -256,6 +258,22 @@ struct ServiceFormView: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
             }
+        }
+    }
+
+    private var zhipuMiniAuthView: some View {
+        HStack {
+            Image(systemName: "bolt.horizontal.fill")
+                .foregroundColor(.teal)
+                .font(.title3)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("经 SSH 由迷你鹅自查用量")
+                    .font(.system(size: 13, weight: .medium))
+                Text("本机不保存任何 key；迷你鹅用自己的 GLM key 查询，只回传用量数字。")
+                    .font(.system(size: 11))
+                    .foregroundColor(.secondary)
+            }
+            Spacer()
         }
     }
 
@@ -366,6 +384,9 @@ struct ServiceFormView: View {
         case .zhipu:
             Text("智谱 GLM Coding Plan 自动读取 ZCode 配置（~/.zcode/v2/config.json）中的 API Key 查询配额用量，无需手动输入。")
                 .font(.system(size: 10))
+        case .zhipuMini:
+            Text("迷你鹅专用 GLM 账号。查询经本机 SSH 别名 minigoose 执行，key 只存在于迷你鹅的本地 vault，不会传输到本机。")
+                .font(.system(size: 10))
         case .aliyun:
             Text("阿里云 AccessKey 用于查询费用中心账户余额，保存在 ~/.config/tokenusage/keys/ 下的本地文件中（权限 600）。建议 RAM 子账号 + AliyunBSSReadOnlyAccess 权限。")
                 .font(.system(size: 10))
@@ -385,6 +406,7 @@ struct ServiceFormView: View {
                             && !secretKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                             || arkAuthValid
         case .zhipu:    return zhipuAuthAvailable
+        case .zhipuMini:return true
         case .aliyun:   return !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                             && !secretKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .cursor:   return cursorAuthAvailable
@@ -404,6 +426,8 @@ struct ServiceFormView: View {
             arkAuthValid = arkcliAvailable && ((try? ARKCLIExecutor.shared.checkAuth()) ?? false)
         case .zhipu:
             zhipuAuthAvailable = ZhipuAuthManager.isConfigured
+        case .zhipuMini:
+            break  // No local auth — the 测试连接 button itself probes minigoose.
         case .aliyun:
             break  // Manual AccessKey entry — no local auth to detect
         case .cursor:
@@ -498,6 +522,7 @@ struct ServiceFormView: View {
         case .deepseek: return DeepSeekProvider(config: config)
         case .ark:      return ARKProvider(config: config)
         case .zhipu:    return ZhipuProvider(config: config)
+        case .zhipuMini:return ZhipuProvider(config: config)
         case .aliyun:   return AliyunProvider(config: config)
         case .cursor:   return CursorProvider(config: config)
         }

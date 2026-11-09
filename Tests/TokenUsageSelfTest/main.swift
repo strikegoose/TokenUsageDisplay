@@ -175,6 +175,35 @@ func timeProgressFractionClampsAndRejects() {
     check(QuotaTimeProgress.windowDuration(duration: 5, timeUnit: nil) == nil, "window nil unit rejected")
 }
 
+// MARK: Zhipu GLM quota envelope (shared by the local and minigoose cards)
+
+private let zhipuQuotaRealResponse = #"""
+{"code":200,"msg":"操作成功","data":{"limits":[
+{"type":"CREDIT_LIMIT","unit":3,"number":5,"usage":28000,"currentValue":0,"remaining":28000,"percentage":0},
+{"type":"CREDIT_LIMIT","unit":6,"number":1,"usage":140000,"currentValue":140038,"remaining":0,"percentage":100,"nextResetTime":1794495678983}
+],"level":"max"},"success":true}
+"""#
+
+func zhipuQuotaParsesRealEnvelope() {
+    let cards = try? ZhipuQuotaParser.parse(zhipuQuotaRealResponse.data(using: .utf8)!)
+    check(cards?.count == 2, "zhipu quota two windows")
+    check(cards?.first?.windowLabel == "5小时额度", "zhipu 5h label")
+    check(cards?.last?.windowLabel == "周额度", "zhipu weekly label")
+    check(cards?.first?.used == 0 && cards?.first?.total == 28000, "zhipu 5h numbers")
+    check(abs((cards?.last?.used ?? 0) - 140038) < 0.001, "zhipu weekly used")
+    check(cards?.first?.windowDuration == 5 * 3600, "zhipu 5h window duration")
+    check(cards?.last?.windowDuration == 7 * 86400, "zhipu weekly duration")
+    check(cards?.last?.resetTime != nil, "zhipu weekly reset time")
+}
+
+func zhipuQuotaRejectsErrorEnvelopeAndEmptyLimits() {
+    let apiError = try? ZhipuQuotaParser.parse(#"{"code":500,"msg":"fail"}"#.data(using: .utf8)!)
+    check(apiError == nil, "zhipu non-200 rejected")
+
+    let noLimits = try? ZhipuQuotaParser.parse(#"{"code":200,"data":{"limits":[]}}"#.data(using: .utf8)!)
+    check(noLimits == nil, "zhipu empty limits rejected")
+}
+
 // MARK: Cursor weekly included usage (new pricing endpoint /api/dashboard/v2/usage-status)
 
 private let cursorWeeklyRealResponse = """
@@ -289,6 +318,8 @@ do {
     parserRejectsWrongEnvelope()
     statusFailurePreservesLastSampleAndBecomesCritical()
     timeProgressFractionClampsAndRejects()
+    zhipuQuotaParsesRealEnvelope()
+    zhipuQuotaRejectsErrorEnvelopeAndEmptyLimits()
     cursorWeeklyParsesRealResponse()
     cursorWeeklyRejectsNonMeteredAndBadData()
     cursorWeeklyRejectsInvalidNumbersAndDates()

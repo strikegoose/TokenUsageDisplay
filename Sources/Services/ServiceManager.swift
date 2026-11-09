@@ -271,6 +271,8 @@ actor ServiceManager {
             return ARKProvider(config: config)
         case .zhipu:
             return ZhipuProvider(config: config)
+        case .zhipuMini:
+            return ZhipuProvider(config: config)
         case .aliyun:
             return AliyunProvider(config: config)
         case .cursor:
@@ -303,6 +305,8 @@ private func makeProviderStatic(for config: ServiceConfiguration) -> any Service
     case .ark:
         return ARKProvider(config: config)
     case .zhipu:
+        return ZhipuProvider(config: config)
+    case .zhipuMini:
         return ZhipuProvider(config: config)
     case .aliyun:
         return AliyunProvider(config: config)

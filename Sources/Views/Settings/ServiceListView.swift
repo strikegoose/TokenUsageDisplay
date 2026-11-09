@@ -146,6 +146,7 @@ struct ServiceRow: View {
         case .deepseek: return .blue
         case .ark:      return .orange
         case .zhipu:    return .teal
+        case .zhipuMini:return .cyan
         case .aliyun:   return .green
         case .cursor:   return .indigo
         }

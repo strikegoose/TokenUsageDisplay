@@ -67,7 +67,7 @@ struct GroupedServiceCardView: View {
 
     private var headerView: some View {
         HStack(spacing: 8) {
-            Link(destination: serviceType.usageConsoleURL) {
+            consoleLink {
                 HStack(spacing: 8) {
                     Image(systemName: serviceType.sfSymbol)
                         .font(.title3)
@@ -89,8 +89,6 @@ struct GroupedServiceCardView: View {
                     }
                 }
             }
-            .buttonStyle(.plain)
-            .help("打开 \(serviceType.displayName) 官网控制台")
 
             Spacer()
 
@@ -116,6 +114,20 @@ struct GroupedServiceCardView: View {
                 }
                 .buttonStyle(.plain)
             }
+        }
+    }
+
+    /// Console links only exist for services whose web console matches the
+    /// numbers on the card; the minigoose GLM card belongs to another account
+    /// and intentionally has no link (账号不混).
+    @ViewBuilder
+    private func consoleLink<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        if let url = serviceType.usageConsoleURL {
+            Link(destination: url) { content() }
+                .buttonStyle(.plain)
+                .help("打开 \(serviceType.displayName) 官网控制台")
+        } else {
+            content()
         }
     }
 

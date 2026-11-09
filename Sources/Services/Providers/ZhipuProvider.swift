@@ -1,8 +1,14 @@
 import Foundation
+import TokenUsageCore
 
 /// Zhipu GLM Coding Plan provider.
 /// Reads the local ZCode API key and queries the same endpoint the official
 /// `glm-plan-usage` plugin uses: GET {baseURL}/api/monitor/usage/quota/limit.
+///
+/// `.zhipuMini` is the minigoose-only GLM account: instead of reading any local
+/// key, it SSHes to minigoose, has minigoose query the same endpoint with its
+/// own vault key, and only the usage JSON comes back. The key never leaves
+/// minigoose.
 ///
 /// Verified response shape:
 /// ```json
@@ -22,28 +28,37 @@ import Foundation
 struct ZhipuProvider: ServiceProvider, Sendable {
     let config: ServiceConfiguration
 
-    private struct QuotaResponse: Decodable {
-        let code: Int?
-        let data: QuotaData?
-
-        struct QuotaData: Decodable {
-            let limits: [Limit]?
-            let level: String?
-        }
-
-        struct Limit: Decodable {
-            let type: String?
-            let unit: Int?
-            let number: Int?
-            let usage: Double?       // total quota
-            let currentValue: Double? // used
-            let remaining: Double?
-            let percentage: Int?      // 0-100
-            let nextResetTime: Int64? // epoch ms
-        }
-    }
+    /// Read-only script run on minigoose via the existing SSH alias. It sources
+    /// the local credentials vault there (GLM_ANTHROPIC_AUTH_TOKEN) and returns
+    /// only the quota JSON — no key ever crosses the SSH boundary.
+    static let remoteQuotaScript = """
+    #!/bin/zsh
+    set -u
+    VAULT="$HOME/Claude/credentials/ai-providers.env"
+    if [ ! -f "$VAULT" ]; then
+      echo "minigoose GLM vault missing" >&2
+      exit 2
+    fi
+    set -a
+    . "$VAULT"
+    set +a
+    if [ -z "${GLM_ANTHROPIC_AUTH_TOKEN:-}" ]; then
+      echo "minigoose GLM key missing in vault" >&2
+      exit 3
+    fi
+    curl -sS --connect-timeout 10 --max-time 20 \
+      -H "Authorization: $GLM_ANTHROPIC_AUTH_TOKEN" \
+      "https://open.bigmodel.cn/api/monitor/usage/quota/limit"
+    """
 
     func fetchUsage(apiKey: String) async throws -> [UsageData] {
+        if config.serviceType == .zhipuMini {
+            return try await fetchRemoteUsage()
+        }
+        return try await fetchLocalUsage()
+    }
+
+    private func fetchLocalUsage() async throws -> [UsageData] {
         // Zhipu authenticates with the raw key (no "Bearer " prefix), unlike DeepSeek.
         guard let key = ZhipuAuthManager.getAPIKey(), !key.isEmpty else {
             throw ServiceError.unknown("未检测到 ZCode 智谱配置，请先在 ZCode 中登录智谱 Coding Plan")
@@ -78,81 +93,46 @@ struct ZhipuProvider: ServiceProvider, Sendable {
             throw ServiceError.serverError(httpResponse.statusCode)
         }
 
-        let decoded: QuotaResponse
+        return try Self.makeUsageCards(from: data, config: config)
+    }
+
+    private func fetchRemoteUsage() async throws -> [UsageData] {
+        let output: String
         do {
-            decoded = try JSONDecoder().decode(QuotaResponse.self, from: data)
+            output = try ProcessMiniGooseCommandRunner().run(host: "minigoose", script: Self.remoteQuotaScript)
         } catch {
-            let raw = String(data: data, encoding: .utf8) ?? ""
-            throw ServiceError.parseError("Parse error: \(error). Raw: \(raw.prefix(200))")
+            throw ServiceError.networkError("迷你鹅 SSH 采集失败：\(error.localizedDescription)")
         }
-
-        guard decoded.code == 200 else {
-            let msg = String(data: data, encoding: .utf8) ?? ""
-            throw ServiceError.parseError("API error. Raw: \(msg.prefix(200))")
+        let trimmed = output.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let data = trimmed.data(using: .utf8) else {
+            throw ServiceError.networkError("迷你鹅用量查询返回为空")
         }
+        do {
+            return try Self.makeUsageCards(from: data, config: config)
+        } catch {
+            throw ServiceError.parseError(error.localizedDescription)
+        }
+    }
 
-        var cards: [UsageData] = []
-        for (index, limit) in (decoded.data?.limits ?? []).enumerated() {
-            guard let used = limit.currentValue, let total = limit.usage, total > 0 else { continue }
-            cards.append(UsageData(
+    private static func makeUsageCards(from data: Data, config: ServiceConfiguration) throws -> [UsageData] {
+        let cards = try ZhipuQuotaParser.parse(data)
+        return cards.enumerated().map { index, card in
+            UsageData(
                 serviceId: "\(config.id)#limit\(index)",
                 serviceType: config.serviceType,
-                serviceName: "\(config.displayName)·\(Self.limitLabel(for: limit))",
-                usedAmount: used,
-                totalAmount: total,
+                serviceName: "\(config.displayName)·\(card.windowLabel)",
+                usedAmount: card.used,
+                totalAmount: card.total,
                 unitLabel: "积分",
                 isUnlimited: false,
-                resetTime: Self.parseResetTime(limit.nextResetTime),
-                windowDuration: Self.windowDuration(for: limit)
-            ))
+                resetTime: card.resetTime,
+                windowDuration: card.windowDuration
+            )
         }
-
-        guard !cards.isEmpty else {
-            throw ServiceError.parseError("No quota limits in response")
-        }
-        return cards
     }
 
     func validateConnection(apiKey: String) async throws -> Bool {
         _ = try await fetchUsage(apiKey: apiKey)
         return true
-    }
-
-    // MARK: - Parsing helpers
-
-    /// Maps a limit's unit/number to a human-readable window label.
-    /// unit=3 → N-hour rolling window (~5h reset); unit=6 → weekly quota
-    /// (~7-day reset, verified from nextResetTime).
-    private static func limitLabel(for limit: QuotaResponse.Limit) -> String {
-        switch limit.unit {
-        case 3:
-            let hours = limit.number ?? 5
-            return "\(hours)小时额度"
-        case 6:
-            return "周额度"
-        default:
-            if let number = limit.number {
-                return "额度\(number)"
-            }
-            return "额度"
-        }
-    }
-
-    /// 窗口时长（秒）：unit=3 → number 小时；unit=6 → 7 天；其余未知 → nil 不画标线。
-    private static func windowDuration(for limit: QuotaResponse.Limit) -> TimeInterval? {
-        switch limit.unit {
-        case 3:
-            guard let hours = limit.number, hours > 0 else { return nil }
-            return TimeInterval(hours) * 3600
-        case 6:
-            return 7 * 86400
-        default:
-            return nil
-        }
-    }
-
-    private static func parseResetTime(_ epochMs: Int64?) -> Date? {
-        guard let epochMs else { return nil }
-        return Date(timeIntervalSince1970: TimeInterval(epochMs) / 1000)
     }
 }

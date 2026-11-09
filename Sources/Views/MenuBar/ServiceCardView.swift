@@ -35,7 +35,7 @@ struct ServiceCardView: View {
     private var errorCard: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                Link(destination: snapshot.serviceType.usageConsoleURL) {
+                consoleLink {
                     HStack(spacing: 8) {
                         Image(systemName: snapshot.serviceType.sfSymbol)
                             .font(.title3)
@@ -53,8 +53,6 @@ struct ServiceCardView: View {
                         }
                     }
                 }
-                .buttonStyle(.plain)
-                .help("打开 \(snapshot.serviceType.displayName) 官网控制台")
 
                 Spacer()
 
@@ -88,7 +86,7 @@ struct ServiceCardView: View {
         VStack(spacing: 8) {
             // Header row
             HStack(spacing: 8) {
-                Link(destination: snapshot.serviceType.usageConsoleURL) {
+                consoleLink {
                     HStack(spacing: 8) {
                         Image(systemName: snapshot.serviceType.sfSymbol)
                             .font(.title3)
@@ -108,8 +106,6 @@ struct ServiceCardView: View {
                         }
                     }
                 }
-                .buttonStyle(.plain)
-                .help("打开 \(snapshot.serviceType.displayName) 官网控制台")
 
                 Spacer()
 
@@ -260,6 +256,18 @@ struct ServiceCardView: View {
         default:
             // "tokens" and quota labels (周配额 / 小时窗口 etc.) read best as plain counts
             return FormattingHelpers.formatTokens(amount)
+        }
+    }
+
+    /// See GroupedServiceCardView: the minigoose GLM card has no console link.
+    @ViewBuilder
+    private func consoleLink<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        if let url = snapshot.serviceType.usageConsoleURL {
+            Link(destination: url) { content() }
+                .buttonStyle(.plain)
+                .help("打开 \(snapshot.serviceType.displayName) 官网控制台")
+        } else {
+            content()
         }
     }
 }
