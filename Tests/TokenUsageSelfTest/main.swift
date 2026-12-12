@@ -27,6 +27,8 @@ func parserParsesFullEnvelope() throws {
     swap_used=4423000000
     disk_used=12
     disk_avail=110000000000
+    ext_disk_used=10
+    ext_disk_avail=900000000000
     iface=en0
     rx=12500
     tx=3200
@@ -47,6 +49,8 @@ func parserParsesFullEnvelope() throws {
     check(metrics.healthStatus == "PASS" && metrics.healthAgeSeconds == 18, "parser health")
     check(abs((metrics.memoryUsedPercent ?? 0) - 74.736) < 0.01, "memory percent")
     check(abs((metrics.swapUsedPercent ?? 0) - 82.39) < 0.01, "swap percent")
+    check(metrics.externalDiskUsedPercent == 10, "parser external disk percent")
+    check(metrics.externalDiskAvailableBytes == 900_000_000_000, "parser external disk free")
 }
 
 func parserPrefersActivityMonitorMemory() throws {
@@ -69,6 +73,7 @@ func parserAllowsMissingFields() throws {
     let metrics = try MiniGooseMetricsParser.parse("MINIGOOSE_V1\nnow=1\nhealth_status=FAIL\nhealth_failures=2\n")
     check(metrics.cpuUsagePercent == nil, "missing cpu degrades")
     check(metrics.memoryUsedBytes == nil, "missing memory degrades")
+    check(metrics.externalDiskUsedPercent == nil && metrics.externalDiskAvailableBytes == nil, "missing external disk degrades")
     check(metrics.healthStatus == "FAIL" && metrics.healthFailures == 2, "partial health remains")
 }
 
@@ -106,6 +111,15 @@ func statusFailurePreservesLastSampleAndBecomesCritical() {
         )
     }
     check(status.history.count == MiniGooseStatus.historyLimit, "history is capped")
+
+    var fullExternal = MiniGooseMetrics()
+    fullExternal.healthStatus = "PASS"
+    fullExternal.healthFailures = 0
+    fullExternal.healthAgeSeconds = 5
+    fullExternal.externalDiskUsedPercent = 91
+    check(MiniGooseStatus.idle.success(fullExternal).severity == .critical, "external disk 91 is critical")
+    fullExternal.externalDiskUsedPercent = 86
+    check(MiniGooseStatus.idle.success(fullExternal).severity == .warning, "external disk 86 is warning")
 }
 
 final class SwitchableMiniGooseRunner: MiniGooseCommandRunning, @unchecked Sendable {
@@ -303,12 +317,14 @@ do {
         let cpu = metrics.cpuUsagePercent.map { String(format: "%.1f", $0) } ?? "--"
         let memory = metrics.memoryUsedPercent.map { String(format: "%.1f", $0) } ?? "--"
         let disk = metrics.diskUsedPercent.map { String(format: "%.0f", $0) } ?? "--"
+        let ext = metrics.externalDiskUsedPercent.map { String(format: "%.0f", $0) } ?? "unmounted"
+        let extFree = metrics.externalDiskAvailableBytes.map { String(format: "%.1fGB", Double($0) / 1_073_741_824) } ?? "--"
         let age = metrics.healthAgeSeconds.map(String.init) ?? "--"
         let rx = metrics.rxBytesPerSecond.map(String.init) ?? "--"
         let tx = metrics.txBytesPerSecond.map(String.init) ?? "--"
         let ping = metrics.publicPingMilliseconds.map { String(format: "%.1f", $0) } ?? "--"
         let swapUsed = metrics.swapUsedBytes.map { String(format: "%.0fGB", Double($0) / 1_073_741_824) } ?? "--"
-        print("LIVE PASS: cpu=\(cpu) memory=\(memory) swap=\(swapUsed) disk=\(disk) health=\(metrics.healthStatus ?? "--") age=\(age) rx=\(rx) tx=\(tx) ping=\(ping)")
+        print("LIVE PASS: cpu=\(cpu) memory=\(memory) swap=\(swapUsed) disk=\(disk) ext=\(ext) extFree=\(extFree) health=\(metrics.healthStatus ?? "--") age=\(age) rx=\(rx) tx=\(tx) ping=\(ping)")
         exit(0)
     }
 

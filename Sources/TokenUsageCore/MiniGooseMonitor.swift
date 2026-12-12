@@ -132,6 +132,11 @@ swap_used=$(printf '%s\\n' "$swap" | awk '{gsub("M","",$7); printf "%.0f", $7*10
 disk=$(df -k / | awk 'NR==2 {gsub("%","",$5); print $5, $4*1024}')
 disk_used=${disk%% *}
 disk_avail=${disk##* }
+# External SSD only. df of a missing path can report the parent volume, so the
+# mount point itself must be the line's last field or the sample stays empty.
+ext=$(df -k /Volumes/mini1T 2>/dev/null | awk 'NR==2 && $NF=="/Volumes/mini1T" {gsub("%","",$5); print $5, $4*1024}')
+ext_used=${ext%% *}
+ext_avail=${ext##* }
 iface=$(route -n get default 2>/dev/null | awk '/interface:/ {print $2; exit}')
 net_sample() { netstat -ibn | awk -v i="${iface:-}" '$1==i && $3 ~ /^<Link/ {print $7, $10, $6+$9}'; }
 sample0=(${(s: :)$(net_sample)})
@@ -169,6 +174,8 @@ print -- "swap_used=${swap_used:-}"
 print -- "swap_total=${swap_total:-}"
 print -- "disk_used=${disk_used:-}"
 print -- "disk_avail=${disk_avail:-}"
+print -- "ext_disk_used=${ext_used:-}"
+print -- "ext_disk_avail=${ext_avail:-}"
 print -- "iface=${iface:-}"
 print -- "rx=${rx:-}"
 print -- "tx=${tx:-}"
@@ -213,14 +220,37 @@ print -- "uptime=${uptime:-}"
         isFetching = true
         defer { isFetching = false }
 
+        let started = Date()
         do {
             let output = try runner.run(host: host, script: Self.remoteScript)
             let metrics = try MiniGooseMetricsParser.parse(output)
             currentStatus = currentStatus.success(metrics)
         } catch {
-            currentStatus = currentStatus.failure(error.localizedDescription)
+            let message = error.localizedDescription
+            Self.logFailure(host: host, started: started, message: message)
+            currentStatus = currentStatus.failure(message)
         }
         return currentStatus
+    }
+
+    /// 2026-11-29 创始人拍板：失败留痕到本地文件（此前失败不留任何日志，排查只能靠看门狗日志反推）。
+    /// 只追加失败行，成功不写；文件与既有缓存同目录：~/.config/tokenusage/minigoose-failures.log
+    private static func logFailure(host: String, started: Date, message: String) {
+        let elapsed = String(format: "%.1f", Date().timeIntervalSince(started))
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        formatter.timeZone = .current
+        let line = "\(formatter.string(from: Date())) host=\(host) elapsed=\(elapsed)s error=\(message)\n"
+        let logURL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".config/tokenusage/minigoose-failures.log")
+        let data = Data(line.utf8)
+        if let handle = try? FileHandle(forWritingTo: logURL) {
+            defer { try? handle.close() }
+            handle.seekToEndOfFile()
+            handle.write(data)
+        } else {
+            try? data.write(to: logURL)
+        }
     }
 
     private func currentStatusForUI() -> MiniGooseStatus {

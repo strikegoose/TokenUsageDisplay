@@ -88,9 +88,16 @@ struct MiniGooseStatusCardView: View {
                 detail: memoryDetail
             )
             metricRow(
-                title: "磁盘",
+                title: "内盘",
                 value: "\(percent(metrics?.diskUsedPercent)) · 剩余 \(bytes(metrics?.diskAvailableBytes))",
-                chart: nil
+                chart: nil,
+                progress: metrics?.diskUsedPercent.map { $0 / 100 }
+            )
+            metricRow(
+                title: "外盘",
+                value: externalDiskText,
+                chart: nil,
+                progress: metrics?.externalDiskUsedPercent.map { $0 / 100 }
             )
             metricRow(
                 title: "网络",
@@ -174,7 +181,13 @@ struct MiniGooseStatusCardView: View {
         case network
     }
 
-    private func metricRow(title: String, value: String, chart: MiniGooseMetricChart?, detail: String? = nil) -> some View {
+    private func metricRow(
+        title: String,
+        value: String,
+        chart: MiniGooseMetricChart?,
+        detail: String? = nil,
+        progress: Double? = nil
+    ) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Text(title)
@@ -191,7 +204,7 @@ struct MiniGooseStatusCardView: View {
             }
             if let chart {
                 chartView(chart)
-            } else if let progress = metrics?.diskUsedPercent.map({ $0 / 100 }) {
+            } else if let progress {
                 MiniGooseProgressBar(percentage: progress)
             }
         }
@@ -221,6 +234,13 @@ struct MiniGooseStatusCardView: View {
               let top = metrics?.memoryUsedBytes,
               top != app else { return nil }
         return "含缓存 \(bytes(top))"
+    }
+
+    private var externalDiskText: String {
+        guard metrics?.externalDiskUsedPercent != nil || metrics?.externalDiskAvailableBytes != nil else {
+            return "未挂载"
+        }
+        return "\(percent(metrics?.externalDiskUsedPercent)) · 剩余 \(bytes(metrics?.externalDiskAvailableBytes))"
     }
 
     private var loadText: String {

@@ -34,6 +34,10 @@ public struct MiniGooseMetrics: Equatable, Sendable {
     public var swapUsedBytes: Int?
     public var diskUsedPercent: Double?
     public var diskAvailableBytes: Int?
+    /// `/Volumes/mini1T`. Nil when that volume is not the mount on the line,
+    /// so a missing external disk does not get reported as the internal one.
+    public var externalDiskUsedPercent: Double?
+    public var externalDiskAvailableBytes: Int?
     public var networkInterface: String?
     public var rxBytesPerSecond: Int?
     public var txBytesPerSecond: Int?
@@ -96,10 +100,12 @@ public struct MiniGooseStatus: Equatable, Sendable {
         if let age = metrics.healthAgeSeconds, age > 600 { return .critical }
         if let failures = metrics.healthFailures, failures > 0 { return .critical }
         if let disk = metrics.diskUsedPercent, disk >= 90 { return .critical }
+        if let disk = metrics.externalDiskUsedPercent, disk >= 90 { return .critical }
         if let cpu = metrics.cpuUsagePercent, cpu >= 90 { return .critical }
 
         if let age = metrics.healthAgeSeconds, age > 300 { return .warning }
         if let disk = metrics.diskUsedPercent, disk >= 85 { return .warning }
+        if let disk = metrics.externalDiskUsedPercent, disk >= 85 { return .warning }
         if let cpu = metrics.cpuUsagePercent, cpu >= 80 { return .warning }
         // Activity Monitor-style memory; top's cache-inclusive value is not a warning signal.
         if let memory = metrics.memoryUsedPercent, memory >= 90 { return .warning }
@@ -205,6 +211,8 @@ public enum MiniGooseMetricsParser {
         metrics.swapUsedBytes = intValue(values["swap_used"])
         metrics.diskUsedPercent = doubleValue(values["disk_used"])
         metrics.diskAvailableBytes = intValue(values["disk_avail"])
+        metrics.externalDiskUsedPercent = doubleValue(values["ext_disk_used"])
+        metrics.externalDiskAvailableBytes = intValue(values["ext_disk_avail"])
         metrics.networkInterface = values["iface"].flatMap { $0.isEmpty ? nil : $0 }
         metrics.rxBytesPerSecond = intValue(values["rx"])
         metrics.txBytesPerSecond = intValue(values["tx"])
