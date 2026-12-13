@@ -89,7 +89,7 @@ struct MiniGooseStatusCardView: View {
             )
             metricRow(
                 title: "内盘",
-                value: "\(percent(metrics?.diskUsedPercent)) · 剩余 \(bytes(metrics?.diskAvailableBytes))",
+                value: "已用 \(percent(metrics?.diskUsedPercent)) · 剩余 \(bytes(metrics?.diskAvailableBytes))",
                 chart: nil,
                 progress: metrics?.diskUsedPercent.map { $0 / 100 }
             )
@@ -240,7 +240,7 @@ struct MiniGooseStatusCardView: View {
         guard metrics?.externalDiskUsedPercent != nil || metrics?.externalDiskAvailableBytes != nil else {
             return "未挂载"
         }
-        return "\(percent(metrics?.externalDiskUsedPercent)) · 剩余 \(bytes(metrics?.externalDiskAvailableBytes))"
+        return "已用 \(percent(metrics?.externalDiskUsedPercent)) · 剩余 \(bytes(metrics?.externalDiskAvailableBytes))"
     }
 
     private var loadText: String {

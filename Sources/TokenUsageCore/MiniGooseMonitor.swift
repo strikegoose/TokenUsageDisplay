@@ -129,7 +129,10 @@ fi
 swap=$(sysctl vm.swapusage)
 swap_total=$(printf '%s\\n' "$swap" | awk '{gsub("M","",$4); printf "%.0f", $4*1048576}')
 swap_used=$(printf '%s\\n' "$swap" | awk '{gsub("M","",$7); printf "%.0f", $7*1048576}')
-disk=$(df -k / | awk 'NR==2 {gsub("%","",$5); print $5, $4*1024}')
+# `/` is the sealed system snapshot (about 14% on this machine) and does not
+# describe the internal disk. The Data volume shares the same free space and
+# is the used-percent people mean by 内盘.
+disk=$(df -k /System/Volumes/Data 2>/dev/null | awk 'NR==2 && $NF=="/System/Volumes/Data" {gsub("%","",$5); print $5, $4*1024}')
 disk_used=${disk%% *}
 disk_avail=${disk##* }
 # External SSD only. df of a missing path can report the parent volume, so the
