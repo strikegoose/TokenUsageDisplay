@@ -77,6 +77,31 @@ func parserAllowsMissingFields() throws {
     check(metrics.healthStatus == "FAIL" && metrics.healthFailures == 2, "partial health remains")
 }
 
+func parserAcceptsFranklinEnvelope() throws {
+    let metrics = try MiniGooseMetricsParser.parse("""
+FRANKLIN_V1
+cpu_usage=12.5
+load=0.3 0.4 0.5
+cores=4
+mem_total=16000000000
+app_mem_used=2000000000
+swap_used=100000000
+swap_total=4000000000
+disk_used=55
+disk_avail=53748000
+iface=eth0
+rx=2048
+tx=1024
+errors=3
+ping_ms=8.2
+uptime=1000
+""")
+    check(metrics.cpuUsagePercent == 12.5, "Franklin cpu parses")
+    check(metrics.memoryUsedPercent != nil, "Franklin memory parses")
+    check(metrics.diskUsedPercent == 55, "Franklin root disk parses")
+    check(metrics.externalDiskUsedPercent == nil, "Franklin has no external disk")
+}
+
 func parserRejectsWrongEnvelope() {
     do {
         _ = try MiniGooseMetricsParser.parse("cpu_usage=1")
@@ -120,6 +145,13 @@ func statusFailurePreservesLastSampleAndBecomesCritical() {
     check(MiniGooseStatus.idle.success(fullExternal).severity == .critical, "external disk 91 is critical")
     fullExternal.externalDiskUsedPercent = 86
     check(MiniGooseStatus.idle.success(fullExternal).severity == .warning, "external disk 86 is warning")
+
+    var fullRoot = MiniGooseMetrics()
+    fullRoot.healthStatus = "PASS"
+    fullRoot.healthFailures = 0
+    fullRoot.healthAgeSeconds = 5
+    fullRoot.diskUsedPercent = 91
+    check(MiniGooseStatus.idle.success(fullRoot).severity == .critical, "root disk 91 is critical")
 }
 
 final class SwitchableMiniGooseRunner: MiniGooseCommandRunning, @unchecked Sendable {
@@ -303,7 +335,50 @@ func monitorDoesNotRunConcurrentCommands() async {
     check(runner.maxConcurrentCalls == 1, "SSH runner never overlaps")
 }
 
+func franklinMonitorParsesRecovery() async {
+    let runner = SwitchableMiniGooseRunner()
+    runner.output = ""
+    let monitor = FranklinMonitor(runner: runner)
+    let failed = await monitor.refresh(host: "franklin")
+    check(failed.lastError != nil, "Franklin empty sample fails")
+
+    runner.output = """
+FRANKLIN_V1
+cpu_usage=3
+mem_total=100
+app_mem_used=50
+disk_used=55
+"""
+    let succeeded = await monitor.refresh(host: "franklin")
+    check(succeeded.lastError == nil, "Franklin recovery succeeds")
+    check(succeeded.metrics?.diskUsedPercent == 55, "Franklin parses recovery disk")
+    check(succeeded.metrics?.memoryUsedPercent == 50, "Franklin parses recovery memory")
+}
+
 do {
+    if CommandLine.arguments.contains("--live-franklin") {
+        let status = await FranklinMonitor().refresh(host: "franklin")
+        if let error = status.lastError {
+            print("LIVE FRANKLIN FAIL: \(error)")
+            exit(1)
+        }
+        guard let metrics = status.metrics else {
+            print("LIVE FRANKLIN FAIL: no metrics")
+            exit(1)
+        }
+        print("""
+LIVE FRANKLIN PASS: cpu=\(metrics.cpuUsagePercent.map { String(format: "%.1f", $0) } ?? "--") \
+memory=\(metrics.memoryUsedPercent.map { String(format: "%.1f", $0) } ?? "--") \
+swap=\(metrics.swapUsedBytes.map { String(format: "%.1fGB", Double($0) / 1_073_741_824) } ?? "--") \
+disk=\(metrics.diskUsedPercent.map { String(format: "%.0f", $0) } ?? "--") \
+avail=\(metrics.diskAvailableBytes.map { String(format: "%.1fGB", Double($0) / 1_073_741_824) } ?? "--") \
+rx=\(metrics.rxBytesPerSecond.map(String.init) ?? "--") \
+tx=\(metrics.txBytesPerSecond.map(String.init) ?? "--") \
+ping=\(metrics.publicPingMilliseconds.map { String(format: "%.1f", $0) } ?? "--")
+""")
+        exit(0)
+    }
+
     if CommandLine.arguments.contains("--live") {
         let status = await MiniGooseMonitor().refresh(host: "minigoose")
         if let error = status.lastError {
@@ -331,6 +406,7 @@ do {
     try parserParsesFullEnvelope()
     try parserPrefersActivityMonitorMemory()
     try parserAllowsMissingFields()
+    try parserAcceptsFranklinEnvelope()
     parserRejectsWrongEnvelope()
     statusFailurePreservesLastSampleAndBecomesCritical()
     timeProgressFractionClampsAndRejects()
@@ -342,6 +418,7 @@ do {
     cursorWeeklyClampsOverrun()
     await monitorTransitionsFromFailureToSuccess()
     await monitorDoesNotRunConcurrentCommands()
+    await franklinMonitorParsesRecovery()
 
     if failures.isEmpty {
         print("TokenUsageSelfTest: \(passedCount) checks passed")

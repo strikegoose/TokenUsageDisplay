@@ -23,7 +23,10 @@ public struct ProcessMiniGooseCommandRunner: MiniGooseCommandRunning {
             "-o", "ServerAliveInterval=10",
             "-o", "ServerAliveCountMax=2",
             host,
-            "/bin/zsh", "-s",
+            // MiniGoose keeps its proven zsh script; Linux hosts use a
+            // POSIX script and therefore select /bin/sh from its shebang.
+            script.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#!/bin/zsh") ? "/bin/zsh" : "/bin/sh",
+            "-s",
         ]
 
         let stdout = Pipe()
@@ -239,20 +242,31 @@ print -- "uptime=${uptime:-}"
     /// 2026-11-29 创始人拍板：失败留痕到本地文件（此前失败不留任何日志，排查只能靠看门狗日志反推）。
     /// 只追加失败行，成功不写；文件与既有缓存同目录：~/.config/tokenusage/minigoose-failures.log
     private static func logFailure(host: String, started: Date, message: String) {
-        let elapsed = String(format: "%.1f", Date().timeIntervalSince(started))
-        let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        formatter.timeZone = .current
-        let line = "\(formatter.string(from: Date())) host=\(host) elapsed=\(elapsed)s error=\(message)\n"
-        let logURL = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent(".config/tokenusage/minigoose-failures.log")
-        let data = Data(line.utf8)
-        if let handle = try? FileHandle(forWritingTo: logURL) {
-            defer { try? handle.close() }
-            handle.seekToEndOfFile()
-            handle.write(data)
-        } else {
-            try? data.write(to: logURL)
+        FailureLog.write(
+            host: host,
+            started: started,
+            message: message,
+            file: "minigoose-failures.log"
+        )
+    }
+
+    enum FailureLog {
+        static func write(host: String, started: Date, message: String, file: String) {
+            let elapsed = String(format: "%.1f", Date().timeIntervalSince(started))
+            let formatter = DateFormatter()
+            formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+            formatter.timeZone = .current
+            let line = "\(formatter.string(from: Date())) host=\(host) elapsed=\(elapsed)s error=\(message)\n"
+            let logURL = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent(".config/tokenusage/\(file)")
+            let data = Data(line.utf8)
+            if let handle = try? FileHandle(forWritingTo: logURL) {
+                defer { try? handle.close() }
+                handle.seekToEndOfFile()
+                handle.write(data)
+            } else {
+                try? data.write(to: logURL)
+            }
         }
     }
 

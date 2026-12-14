@@ -73,7 +73,8 @@ final class StatusBarController: @unchecked Sendable {
         let height = MenuBarSizing.contentHeight(
             for: viewModel?.snapshots ?? [],
             serviceErrors: viewModel?.serviceErrors ?? [:],
-            includesMiniGooseCard: true
+            includesMiniGooseCard: true,
+            includesFranklinCard: true
         )
         popover.contentSize = NSSize(width: MenuBarSizing.width, height: height)
     }
@@ -147,17 +148,28 @@ final class StatusBarController: @unchecked Sendable {
         case .critical:  miniColor = .systemRed
         }
 
+        let franklinStatus = viewModel?.franklinStatus
+        let franklinColor: NSColor
+        switch franklinStatus?.severity {
+        case .ok, .none: franklinColor = .labelColor
+        case .warning:   franklinColor = .systemOrange
+        case .critical:  franklinColor = .systemRed
+        }
+
         let showsService = summary != nil && SettingsStore.shared.settings.showPercentageInMenuBar
         let showsMini = showsMiniGoose && miniStatus != nil
+        let showsFranklin = showsMiniGoose && franklinStatus != nil
         let color: NSColor
-        if !showsService && !showsMini {
+        if !showsService && !showsMini && !showsFranklin {
             color = .secondaryLabelColor
-        } else if miniStatus?.severity == .critical {
-            color = miniColor
+        } else if miniStatus?.severity == .critical || franklinStatus?.severity == .critical {
+            color = .systemRed
         } else if let summary, rank(for: summary.status) >= rank(for: .warning) {
             color = serviceColor
+        } else if miniStatus?.severity == .warning || franklinStatus?.severity == .warning {
+            color = .systemOrange
         } else {
-            color = miniColor
+            color = .labelColor
         }
         let title = NSMutableAttributedString(string: "●", attributes: [
             .foregroundColor: color,
@@ -168,6 +180,13 @@ final class StatusBarController: @unchecked Sendable {
             title.append(NSAttributedString(string: " \(miniStatus.shortMenuBarText)", attributes: [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
                 .foregroundColor: miniColor,
+            ]))
+        }
+
+        if showsFranklin, let franklinStatus {
+            title.append(NSAttributedString(string: " \(franklinStatus.shortMenuBarText(shortName: "富"))", attributes: [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
+                .foregroundColor: franklinColor,
             ]))
         }
 
@@ -220,6 +239,7 @@ final class StatusBarController: @unchecked Sendable {
             _ = viewModel?.aggregatePercentage
             _ = viewModel?.worstStatus
             _ = viewModel?.miniGooseStatus
+            _ = viewModel?.franklinStatus
             _ = SettingsStore.shared.settings.showPercentageInMenuBar
             _ = SettingsStore.shared.settings.showMiniGooseInMenuBar
         } onChange: { [weak self] in

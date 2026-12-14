@@ -117,17 +117,21 @@ public struct MiniGooseStatus: Equatable, Sendable {
     }
 
     public var shortMenuBarText: String {
+        shortMenuBarText(shortName: "鹅")
+    }
+
+    public func shortMenuBarText(shortName: String) -> String {
         if lastError != nil {
-            if metrics == nil { return "鹅--" }
-            return "鹅失联"
+            if metrics == nil { return "\(shortName)--" }
+            return "\(shortName)失联"
         }
-        guard let metrics else { return "鹅--" }
+        guard let metrics else { return "\(shortName)--" }
 
         func rounded(_ value: Double?) -> String {
             guard let value else { return "--" }
             return String(format: "%.0f", min(100, max(0, value)))
         }
-        return "鹅 \(rounded(metrics.cpuUsagePercent))/\(rounded(metrics.memoryUsedPercent))"
+        return "\(shortName) \(rounded(metrics.cpuUsagePercent))/\(rounded(metrics.memoryUsedPercent))"
     }
 
     public func markingFetching() -> MiniGooseStatus {
@@ -164,7 +168,7 @@ public enum MiniGooseMetricsError: LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .missingMarker:
-            return "迷你鹅返回格式缺少 MINIGOOSE_V1 标记"
+            return "远程主机返回格式缺少数据标记"
         case .emptyOutput:
             return "迷你鹅返回为空"
         }
@@ -175,7 +179,9 @@ public enum MiniGooseMetricsParser {
     public static func parse(_ rawOutput: String) throws -> MiniGooseMetrics {
         let trimmed = rawOutput.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw MiniGooseMetricsError.emptyOutput }
-        guard trimmed.contains("MINIGOOSE_V1") else { throw MiniGooseMetricsError.missingMarker }
+        guard trimmed.contains("MINIGOOSE_V1") || trimmed.contains("FRANKLIN_V1") else {
+            throw MiniGooseMetricsError.missingMarker
+        }
 
         var values: [String: String] = [:]
         for rawLine in trimmed.split(whereSeparator: \.isNewline) {

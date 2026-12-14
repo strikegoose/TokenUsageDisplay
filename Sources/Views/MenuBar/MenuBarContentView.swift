@@ -16,6 +16,7 @@ struct MenuBarContentView: View {
                 ScrollView {
                     VStack(spacing: 8) {
                         miniGooseCard
+                        franklinCard
                         emptyState
                     }
                     .padding(12)
@@ -24,6 +25,7 @@ struct MenuBarContentView: View {
                 ScrollView {
                     VStack(spacing: 8) {
                         miniGooseCard
+                        franklinCard
                         ForEach(snapshotGroups, id: \.key) { group in
                             cardView(for: group.values)
                                 .scaleEffect(hoveredServiceId == group.key ? 1.01 : 1.0)
@@ -97,7 +99,16 @@ struct MenuBarContentView: View {
                 Text("\(viewModel.serviceCount) 个服务 · \(viewModel.lastRefreshText())")
                     .font(.system(size: 10))
                     .foregroundColor(.secondary)
-                MiniGooseSummaryView(status: viewModel.miniGooseStatus)
+                MiniGooseSummaryView(
+                    status: viewModel.miniGooseStatus,
+                    hostName: "迷你鹅",
+                    shortName: "鹅"
+                )
+                MiniGooseSummaryView(
+                    status: viewModel.franklinStatus,
+                    hostName: "富兰克林",
+                    shortName: "富"
+                )
             }
 
             Spacer()
@@ -128,8 +139,24 @@ struct MenuBarContentView: View {
     }
 
     private var miniGooseCard: some View {
-        MiniGooseStatusCardView(status: viewModel.miniGooseStatus) {
+        MiniGooseStatusCardView(
+            status: viewModel.miniGooseStatus,
+            hostName: "迷你鹅",
+            showsExternalDisk: true,
+            healthTitle: "中央健康"
+        ) {
             Task { await viewModel.refreshMiniGoose() }
+        }
+    }
+
+    private var franklinCard: some View {
+        MiniGooseStatusCardView(
+            status: viewModel.franklinStatus,
+            hostName: "富兰克林",
+            showsExternalDisk: false,
+            healthTitle: "健康"
+        ) {
+            Task { await viewModel.refreshFranklin() }
         }
     }
 
@@ -213,13 +240,15 @@ enum MenuBarSizing {
     static func contentHeight(
         for snapshots: [UsageData],
         serviceErrors: [String: String],
-        includesMiniGooseCard: Bool
+        includesMiniGooseCard: Bool,
+        includesFranklinCard: Bool = true
     ) -> CGFloat {
-        let header: CGFloat = 52      // header view + divider
+        let header: CGFloat = 68      // header view with MiniGoose + Franklin summaries + divider
         let bottom: CGFloat = 44      // divider + bottom action bar
         let listPadding: CGFloat = 24 // ScrollView VStack .padding(12) × 2
         let groupSpacing: CGFloat = 8 // VStack(spacing: 8) between cards
         let miniGooseCard: CGFloat = 340 // MiniGoose status card estimate
+        let franklinCard: CGFloat = 310 // Franklin card omits the external disk row
         let safety: CGFloat = 12      // guard against estimate drift clipping the last card
 
         var order: [String] = []
@@ -235,8 +264,9 @@ enum MenuBarSizing {
         cards += groupSpacing * CGFloat(max(0, order.count - 1))
         let listContent = order.isEmpty ? emptyStateHeight : cards
         let miniGooseSpace = includesMiniGooseCard ? miniGooseCard + groupSpacing : 0
+        let franklinSpace = includesFranklinCard ? franklinCard + groupSpacing : 0
 
-        let natural = header + listPadding + miniGooseSpace + listContent + bottom + safety
+        let natural = header + listPadding + miniGooseSpace + franklinSpace + listContent + bottom + safety
         let screenMax = (NSScreen.main?.visibleFrame.height ?? 820) - 60
         return min(max(natural, 300), screenMax)
     }

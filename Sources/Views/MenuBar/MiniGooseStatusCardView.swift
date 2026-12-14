@@ -3,16 +3,18 @@ import TokenUsageCore
 
 struct MiniGooseSummaryView: View {
     let status: MiniGooseStatus
+    let hostName: String
+    let shortName: String
 
     private var text: String {
         if status.lastError != nil {
             if let age = status.lastSuccessAge, age < 600 {
-                return "迷你鹅失联 · \(Int(age / 60)) 分钟前有数据"
+                return "\(hostName)失联 · \(Int(age / 60)) 分钟前有数据"
             }
-            return "迷你鹅失联"
+            return "\(hostName)失联"
         }
         guard let metrics = status.metrics else {
-            return status.isFetching ? "迷你鹅连接中" : "迷你鹅等待数据"
+            return status.isFetching ? "\(hostName)连接中" : "\(hostName)等待数据"
         }
 
         let cpu = percent(metrics.cpuUsagePercent)
@@ -27,7 +29,7 @@ struct MiniGooseSummaryView: View {
         } else {
             health = "健康 --"
         }
-        return "迷你鹅 C\(cpu) · M\(memory) · \(health)"
+        return "\(hostName) C\(cpu) · M\(memory) · \(health)"
     }
 
     var body: some View {
@@ -35,7 +37,7 @@ struct MiniGooseSummaryView: View {
             .font(.system(size: 10))
             .foregroundColor(status.severity == .ok ? .secondary : Color(nsColor: .systemOrange))
             .lineLimit(1)
-            .help(status.lastError ?? "迷你鹅只读 SSH 指标")
+            .help(status.lastError ?? "\(hostName)只读 SSH 指标")
     }
 
     private func percent(_ value: Double?) -> String {
@@ -46,6 +48,9 @@ struct MiniGooseSummaryView: View {
 
 struct MiniGooseStatusCardView: View {
     let status: MiniGooseStatus
+    let hostName: String
+    let showsExternalDisk: Bool
+    let healthTitle: String
     let onRefresh: () -> Void
 
     private var metrics: MiniGooseMetrics? {
@@ -88,17 +93,19 @@ struct MiniGooseStatusCardView: View {
                 detail: memoryDetail
             )
             metricRow(
-                title: "内盘",
+                title: showsExternalDisk ? "内盘" : "磁盘",
                 value: "已用 \(percent(metrics?.diskUsedPercent)) · 剩余 \(bytes(metrics?.diskAvailableBytes))",
                 chart: nil,
                 progress: metrics?.diskUsedPercent.map { $0 / 100 }
             )
-            metricRow(
-                title: "外盘",
-                value: externalDiskText,
-                chart: nil,
-                progress: metrics?.externalDiskUsedPercent.map { $0 / 100 }
-            )
+            if showsExternalDisk {
+                metricRow(
+                    title: "外盘",
+                    value: externalDiskText,
+                    chart: nil,
+                    progress: metrics?.externalDiskUsedPercent.map { $0 / 100 }
+                )
+            }
             metricRow(
                 title: "网络",
                 value: "\(metrics?.networkInterface ?? "--") ↓\(rate(metrics?.rxBytesPerSecond)) ↑\(rate(metrics?.txBytesPerSecond)) · 外网 \(pingText)",
@@ -143,9 +150,9 @@ struct MiniGooseStatusCardView: View {
                 .fill(statusColor)
                 .frame(width: 8, height: 8)
             VStack(alignment: .leading, spacing: 1) {
-                Text("迷你鹅")
+                Text(hostName)
                     .font(.system(size: 13, weight: .semibold))
-                Text("CPU / 内存 / 网络 / 中央健康")
+                Text(showsExternalDisk ? "CPU / 内存 / 网络 / \(healthTitle)" : "CPU / 内存 / 磁盘 / 网络")
                     .font(.system(size: 10))
                     .foregroundColor(.secondary)
             }
@@ -257,12 +264,12 @@ struct MiniGooseStatusCardView: View {
 
     private var healthText: String {
         if status.lastError != nil {
-            return "中央健康：未知（SSH 失败）"
+            return "\(healthTitle)：未知（SSH 失败）"
         }
         guard let value = metrics?.healthStatus, !value.isEmpty else {
-            return "中央健康：--"
+            return "\(healthTitle)：--"
         }
-        var text = "中央健康：\(value)"
+        var text = "\(healthTitle)：\(value)"
         if let failures = metrics?.healthFailures {
             text += "（失败 \(failures)）"
         }

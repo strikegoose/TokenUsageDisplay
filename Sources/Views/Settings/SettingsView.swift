@@ -114,7 +114,7 @@ struct GeneralSettingsView: View {
                               miniGooseHost.trimmingCharacters(in: .whitespacesAndNewlines) == settingsStore.settings.miniGooseHost)
                 }
 
-                Text("默认使用本机 SSH 配置里的 minigoose 别名；只读采集，不在迷你鹅安装服务。")
+                Text("默认使用本机 SSH 配置里的 minigoose 别名；富兰克林使用 franklin 别名并按同一间隔只读采集，均不安装服务。")
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
             } header: {

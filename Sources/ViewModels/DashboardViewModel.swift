@@ -15,8 +15,11 @@ final class DashboardViewModel {
     private(set) var reauthServiceIds: Set<String> = []
     /// Read-only minigoose host metrics, polled independently from API quotas.
     private(set) var miniGooseStatus = MiniGooseStatus.idle
+    /// Read-only Franklin Ubuntu host metrics, using the same card model.
+    private(set) var franklinStatus = MiniGooseStatus.idle
     private var settings = SettingsStore.shared.settings
     private let miniGooseMonitor = MiniGooseMonitor()
+    private let franklinMonitor = FranklinMonitor()
 
     // MARK: - Computed
 
@@ -208,6 +211,7 @@ final class DashboardViewModel {
             self?.restartMiniGooseMonitoring()
         }
         restartMiniGooseMonitoring()
+        restartFranklinMonitoring()
     }
 
     func manualRefresh() async {
@@ -222,6 +226,11 @@ final class DashboardViewModel {
         miniGooseStatus = await miniGooseMonitor.refresh(
             host: SettingsStore.shared.settings.miniGooseHost
         )
+    }
+
+    func refreshFranklin() async {
+        franklinStatus = franklinStatus.markingFetching()
+        franklinStatus = await franklinMonitor.refresh(host: "franklin")
     }
 
     func refreshService(_ id: String) async {
@@ -249,6 +258,20 @@ final class DashboardViewModel {
                 intervalSeconds: settings.miniGooseRefreshIntervalSeconds
             ) { [weak self] status in
                 self?.miniGooseStatus = status
+            }
+        }
+    }
+
+    private func restartFranklinMonitoring() {
+        let settings = SettingsStore.shared.settings
+        let monitor = franklinMonitor
+        Task { [weak self] in
+            guard let self else { return }
+            await monitor.startPolling(
+                host: "franklin",
+                intervalSeconds: settings.miniGooseRefreshIntervalSeconds
+            ) { [weak self] status in
+                self?.franklinStatus = status
             }
         }
     }
