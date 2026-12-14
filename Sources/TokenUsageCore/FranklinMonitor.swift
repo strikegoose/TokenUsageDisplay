@@ -22,19 +22,29 @@ cpu0=$(cpu_counters)
 iface=$(ip route show default 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="dev") {print $(i+1); exit}}')
 rx0=$(cat "/sys/class/net/$iface/statistics/rx_bytes" 2>/dev/null)
 tx0=$(cat "/sys/class/net/$iface/statistics/tx_bytes" 2>/dev/null)
-if [ -n "$iface" ]; then
-  errors=$(awk -v i="$iface" '
+net_errors() {
+  awk -v i="$iface" '
     $1==i ":" {
-      sub(":", "", $2)
-      print $4+$5+$8+$9
+      # rx errs + rx drops + tx errs + tx drops
+      print $4+$5+$12+$13
       exit
     }
-  ' /proc/net/dev 2>/dev/null)
+  ' /proc/net/dev 2>/dev/null
+}
+errors0=$(net_errors)
+if [ -n "$iface" ]; then
+  errors=""
+else
+  errors0=""
 fi
 sleep 1
 cpu1=$(cpu_counters)
 rx1=$(cat "/sys/class/net/$iface/statistics/rx_bytes" 2>/dev/null)
 tx1=$(cat "/sys/class/net/$iface/statistics/tx_bytes" 2>/dev/null)
+errors1=$(net_errors)
+if [ -n "$errors0" ] && [ -n "$errors1" ]; then
+  errors=$((errors1-errors0))
+fi
 cpu_usage=$(awk -v a="$cpu0" -v b="$cpu1" 'BEGIN {split(a,x); split(b,y); busy=y[1]-x[1]; idle=y[2]-x[2]; total=busy+idle; if(total>0) printf "%.1f", busy*100/total}')
 if [ -n "$rx0" ] && [ -n "$rx1" ] && [ -n "$tx0" ] && [ -n "$tx1" ]; then
   rx=$(( (rx1-rx0) ))

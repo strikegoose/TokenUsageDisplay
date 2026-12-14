@@ -100,6 +100,15 @@ uptime=1000
     check(metrics.memoryUsedPercent != nil, "Franklin memory parses")
     check(metrics.diskUsedPercent == 55, "Franklin root disk parses")
     check(metrics.externalDiskUsedPercent == nil, "Franklin has no external disk")
+    var franklinStatus = MiniGooseStatus.idle
+    franklinStatus = franklinStatus.success(metrics)
+    check(franklinStatus.severity == .warning, "Franklin new network errors stay warning")
+
+    var noNewErrors = metrics
+    noNewErrors.networkErrors = 0
+    var cleanStatus = MiniGooseStatus.idle
+    cleanStatus = cleanStatus.success(noNewErrors)
+    check(cleanStatus.severity == .ok, "Franklin zero new network errors are ok")
 }
 
 func parserRejectsWrongEnvelope() {
