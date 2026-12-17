@@ -78,143 +78,148 @@ struct MiniGooseStatusCardView: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 6) {
             header
-            Divider()
-            metricRow(
-                title: "CPU",
-                value: "\(percent(metrics?.cpuUsagePercent)) · load \(loadText)",
-                chart: .cpu
-            )
-            metricRow(
-                title: "内存",
-                value: "\(bytes(metrics?.appMemoryUsedBytes ?? metrics?.memoryUsedBytes)) / \(bytes(metrics?.memoryTotalBytes)) · Swap \(bytes(metrics?.swapUsedBytes))",
-                chart: .memory,
-                detail: memoryDetail
-            )
-            metricRow(
-                title: showsExternalDisk ? "内盘" : "磁盘",
-                value: "已用 \(percent(metrics?.diskUsedPercent)) · 剩余 \(bytes(metrics?.diskAvailableBytes))",
-                chart: nil,
-                progress: metrics?.diskUsedPercent.map { $0 / 100 }
-            )
-            if showsExternalDisk {
-                metricRow(
-                    title: "外盘",
-                    value: externalDiskText,
-                    chart: nil,
-                    progress: metrics?.externalDiskUsedPercent.map { $0 / 100 }
+
+            HStack(spacing: 6) {
+                compactTile(
+                    title: "CPU",
+                    value: "\(percent(metrics?.cpuUsagePercent)) · L \(loadText)",
+                    help: "load \(loadText)",
+                    progress: metrics?.cpuUsagePercent.map { $0 / 100 },
+                    trend: chartView(.cpu)
+                )
+                compactTile(
+                    title: "内存",
+                    value: "\(bytes(metrics?.appMemoryUsedBytes ?? metrics?.memoryUsedBytes)) / \(bytes(metrics?.memoryTotalBytes)) · S \(bytes(metrics?.swapUsedBytes))",
+                    help: memoryDetail.map { "Activity Monitor 口径；\($0)" } ?? "Activity Monitor 口径",
+                    progress: metrics?.memoryUsedPercent.map { $0 / 100 },
+                    trend: chartView(.memory)
                 )
             }
-            metricRow(
-                title: "网络",
-                value: "\(metrics?.networkInterface ?? "--") ↓\(rate(metrics?.rxBytesPerSecond)) ↑\(rate(metrics?.txBytesPerSecond)) · 外网 \(pingText)",
-                chart: .network
-            )
-            HStack {
-                Text(healthText)
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-                Spacer()
-                Text("开机 \(duration(metrics?.uptimeSeconds))")
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-            }
-            HStack {
-                Text(footerText)
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-                    .lineLimit(2)
-                Spacer()
-                Button(action: onRefresh) {
-                    Image(systemName: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 11))
-                        .foregroundColor(.secondary)
-                        .rotationEffect(.degrees(status.isFetching ? 360 : 0))
-                        .animation(
-                            status.isFetching ? .linear(duration: 1).repeatForever(autoreverses: false) : .default,
-                            value: status.isFetching
-                        )
+
+            HStack(spacing: 6) {
+                compactTile(
+                    title: showsExternalDisk ? "内盘" : "磁盘",
+                    value: "\(percent(metrics?.diskUsedPercent)) · \(bytes(metrics?.diskAvailableBytes))",
+                    help: "剩余 \(bytes(metrics?.diskAvailableBytes))",
+                    progress: metrics?.diskUsedPercent.map { $0 / 100 }
+                )
+                if showsExternalDisk {
+                    compactTile(
+                        title: "外盘",
+                        value: externalDiskCompactText,
+                        help: "剩余 \(bytes(metrics?.externalDiskAvailableBytes))",
+                        progress: metrics?.externalDiskUsedPercent.map { $0 / 100 }
+                    )
                 }
-                .buttonStyle(.plain)
-                .disabled(status.isFetching)
+            }
+
+            compactTile(
+                title: "网络",
+                value: "\(metrics?.networkInterface ?? "--") ↓\(rate(metrics?.rxBytesPerSecond)) ↑\(rate(metrics?.txBytesPerSecond)) · \(pingText)",
+                help: "外网 \(pingText)",
+                progress: nil,
+                trend: chartView(.network)
+            )
+
+            HStack(alignment: .firstTextBaseline) {
+                Text(healthText)
+                    .font(.system(size: 9))
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                Spacer()
+                Text("开机 \(duration(metrics?.uptimeSeconds)) · \(footerText)")
+                    .font(.system(size: 9))
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
         }
-        .padding(12)
+        .padding(8)
         .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Circle()
                 .fill(statusColor)
                 .frame(width: 8, height: 8)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(hostName)
-                    .font(.system(size: 13, weight: .semibold))
-                Text(showsExternalDisk ? "CPU / 内存 / 网络 / \(healthTitle)" : "CPU / 内存 / 磁盘 / 网络")
-                    .font(.system(size: 10))
-                    .foregroundColor(.secondary)
-            }
+            Text(hostName)
+                .font(.system(size: 12, weight: .semibold))
+                .lineLimit(1)
             Spacer()
             if status.lastError != nil {
                 Label("失联", systemImage: "wifi.exclamationmark")
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
                     .background(Color(nsColor: .systemRed), in: RoundedRectangle(cornerRadius: 4))
             } else if status.severity != .ok {
                 Label("注意", systemImage: "exclamationmark.triangle.fill")
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(.black)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
                     .background(Color(nsColor: .systemYellow), in: RoundedRectangle(cornerRadius: 4))
             } else {
                 Label("正常", systemImage: "checkmark.circle.fill")
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
                     .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
             }
+            Button(action: onRefresh) {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .font(.system(size: 10))
+                    .foregroundColor(.secondary)
+                    .rotationEffect(.degrees(status.isFetching ? 360 : 0))
+                    .animation(
+                        status.isFetching ? .linear(duration: 1).repeatForever(autoreverses: false) : .default,
+                        value: status.isFetching
+                    )
+            }
+            .buttonStyle(.plain)
+            .disabled(status.isFetching)
         }
+    }
+
+    private func compactTile(
+        title: String,
+        value: String,
+        help: String,
+        progress: Double?,
+        trend: AnyView? = nil
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                    .font(.system(size: 9))
+                    .foregroundColor(.secondary)
+                Spacer()
+                Text(value)
+                    .font(.system(size: 10, design: .monospaced))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+            }
+            if let progress {
+                MiniGooseProgressBar(percentage: progress)
+            }
+            if let trend {
+                trend
+            }
+        }
+        .padding(6)
+        .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 7))
+        .help(help)
     }
 
     private enum MiniGooseMetricChart {
         case cpu
         case memory
         case network
-    }
-
-    private func metricRow(
-        title: String,
-        value: String,
-        chart: MiniGooseMetricChart?,
-        detail: String? = nil,
-        progress: Double? = nil
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Text(title)
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
-                Spacer()
-                Text(value)
-                    .font(.system(size: 11, design: .monospaced))
-            }
-            if let detail {
-                Text(detail)
-                    .font(.system(size: 9))
-                    .foregroundColor(.secondary)
-            }
-            if let chart {
-                chartView(chart)
-            } else if let progress {
-                MiniGooseProgressBar(percentage: progress)
-            }
-        }
     }
 
     private func chartView(_ chart: MiniGooseMetricChart) -> AnyView {
@@ -243,11 +248,11 @@ struct MiniGooseStatusCardView: View {
         return "含缓存 \(bytes(top))"
     }
 
-    private var externalDiskText: String {
+    private var externalDiskCompactText: String {
         guard metrics?.externalDiskUsedPercent != nil || metrics?.externalDiskAvailableBytes != nil else {
             return "未挂载"
         }
-        return "已用 \(percent(metrics?.externalDiskUsedPercent)) · 剩余 \(bytes(metrics?.externalDiskAvailableBytes))"
+        return "\(percent(metrics?.externalDiskUsedPercent)) · \(bytes(metrics?.externalDiskAvailableBytes))"
     }
 
     private var loadText: String {
@@ -374,7 +379,7 @@ private struct MiniGooseSparkline: View {
                 canvas(size: geometry.size)
             }
         }
-        .frame(height: 30)
+        .frame(height: 18)
         .background(
             RoundedRectangle(cornerRadius: 5)
                 .fill(Color.primary.opacity(0.03))
@@ -385,7 +390,7 @@ private struct MiniGooseSparkline: View {
         ZStack {
             RoundedRectangle(cornerRadius: 5)
                 .fill(Color.primary.opacity(0.03))
-            Text("曲线采样中 \(values.count)/2")
+            Text("采样中 \(values.count)/2")
                 .font(.system(size: 8))
                 .foregroundColor(.secondary)
         }
@@ -460,7 +465,7 @@ private struct MiniGooseDualSparkline: View {
                 ZStack {
                     RoundedRectangle(cornerRadius: 5)
                         .fill(Color.primary.opacity(0.03))
-                    Text("曲线采样中 \(min(rxValues.count, txValues.count))/2")
+                    Text("采样中 \(min(rxValues.count, txValues.count))/2")
                         .font(.system(size: 8))
                         .foregroundColor(.secondary)
                 }
@@ -493,7 +498,7 @@ private struct MiniGooseDualSparkline: View {
                 }
             }
         }
-        .frame(height: 30)
+        .frame(height: 18)
         .background(
             RoundedRectangle(cornerRadius: 5)
                 .fill(Color.primary.opacity(0.03))

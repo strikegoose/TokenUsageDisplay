@@ -156,17 +156,26 @@ final class StatusBarController: @unchecked Sendable {
         case .critical:  franklinColor = .systemRed
         }
 
+        let m1GooseStatus = viewModel?.m1GooseStatus
+        let m1GooseColor: NSColor
+        switch m1GooseStatus?.severity {
+        case .ok, .none: m1GooseColor = .labelColor
+        case .warning:   m1GooseColor = .systemOrange
+        case .critical:  m1GooseColor = .systemRed
+        }
+
         let showsService = summary != nil && SettingsStore.shared.settings.showPercentageInMenuBar
         let showsMini = showsMiniGoose && miniStatus != nil
         let showsFranklin = showsMiniGoose && franklinStatus != nil
+        let showsM1Goose = showsMiniGoose && m1GooseStatus != nil
         let color: NSColor
-        if !showsService && !showsMini && !showsFranklin {
+        if !showsService && !showsMini && !showsFranklin && !showsM1Goose {
             color = .secondaryLabelColor
-        } else if miniStatus?.severity == .critical || franklinStatus?.severity == .critical {
+        } else if miniStatus?.severity == .critical || franklinStatus?.severity == .critical || m1GooseStatus?.severity == .critical {
             color = .systemRed
         } else if let summary, rank(for: summary.status) >= rank(for: .warning) {
             color = serviceColor
-        } else if miniStatus?.severity == .warning || franklinStatus?.severity == .warning {
+        } else if miniStatus?.severity == .warning || franklinStatus?.severity == .warning || m1GooseStatus?.severity == .warning {
             color = .systemOrange
         } else {
             color = .labelColor
@@ -187,6 +196,13 @@ final class StatusBarController: @unchecked Sendable {
             title.append(NSAttributedString(string: " \(franklinStatus.shortMenuBarText(shortName: "富"))", attributes: [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
                 .foregroundColor: franklinColor,
+            ]))
+        }
+
+        if showsM1Goose, let m1GooseStatus {
+            title.append(NSAttributedString(string: " \(m1GooseStatus.shortMenuBarText(shortName: "M1"))", attributes: [
+                .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
+                .foregroundColor: m1GooseColor,
             ]))
         }
 
@@ -240,6 +256,7 @@ final class StatusBarController: @unchecked Sendable {
             _ = viewModel?.worstStatus
             _ = viewModel?.miniGooseStatus
             _ = viewModel?.franklinStatus
+            _ = viewModel?.m1GooseStatus
             _ = SettingsStore.shared.settings.showPercentageInMenuBar
             _ = SettingsStore.shared.settings.showMiniGooseInMenuBar
         } onChange: { [weak self] in
